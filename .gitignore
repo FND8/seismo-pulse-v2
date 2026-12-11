@@ -1,0 +1,20 @@
+# Secrets / kredensial
+.streamlit/secrets.toml
+firmware/include/secrets.h
+SeismoPulse/secrets.h
+
+# Lingkungan Python
+.venv/
+__pycache__/
+*.pyc
+
+# Data rekaman & log lokal (jangan di-commit)
+data/koleksi_*.csv
+logs/*.csv
+logs/*.log
+*.log
+
+# Artefak build
+firmware/.pio/
+firmware/test/host/build/
+.pio/
