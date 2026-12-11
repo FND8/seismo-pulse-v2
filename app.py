@@ -5,6 +5,7 @@ Dibaca dari environment:
     SP_BROKER, SP_PORT, SP_MODEL, SP_ALLOW_STUB, SP_GEMINI_MODEL,
     SP_ALLOW_KEY_INPUT
 """
+
 import csv
 import glob
 import json
@@ -106,34 +107,6 @@ def _konteks_llm(last, rows, model_version):
     }
 
 
-def _penjelasan_statis(ctx):
-    """Fallback teks bahasa Indonesia saat LLM/internet tidak tersedia."""
-    status = ctx["status"]
-    conf = ctx["confidence"]
-    if status == "MAINTENANCE":
-        inti = "Mesin menunjukkan tanda kerusakan yang perlu perawatan segera."
-        saran = "Mesin dalam keadaan terkunci. Periksa komponen getaran sebelum melepas kunci."
-    elif status == "WATCH":
-        inti = "Mesin masih aman tapi perlu diperhatikan; getaran mulai naik."
-        saran = "Pantau perkembangan getaran dan jadwalkan pemeriksaan rutin segera."
-    else:
-        inti = "Kondisi mesin masih sehat dan stabil."
-        saran = "Terus pantau secara rutin; tidak perlu tindakan khusus saat ini."
-    if conf >= 70:
-        tambah = " Model cukup yakin pada prediksi ini."
-    elif conf >= 40:
-        tambah = " Model cukup yakin, tapi masih ada ruang keraguan."
-    else:
-        tambah = " Model belum cukup yakin; kumpulkan lebih banyak data sebelum ambil keputusan."
-    teks = (
-        "**(Penjelasan offline — LLM tidak tersedia)**\n\n"
-        + inti
-        + "\n\nTingkat keyakinan model: **%.1f%%**.%s\n\n"
-        + "Saran: %s\n\nCatatan: ini adalah penjelasan otomatis dasar, bukan hasil analisis LLM."
-    ) % (conf, tambah, saran)
-    return teks
-
-
 def _buat_prompt(ctx):
     p = ctx["proba"]
     return (
@@ -224,7 +197,7 @@ BROKER = os.environ.get("SP_BROKER", "broker.hivemq.com")
 PORT = int(os.environ.get("SP_PORT", "1883"))
 MODEL_PATH = os.environ.get("SP_MODEL", "ml/model.joblib")
 ALLOW_STUB = os.environ.get("SP_ALLOW_STUB", "1") == "1"
-SIM_MODE = False
+SIM_MODE = True
 LOG_DIR = "logs"
 FEEDBACK_LOG = os.path.join(LOG_DIR, "feedback.csv")
 SIM_LOG = os.path.join(LOG_DIR, "simulasi.csv")
@@ -363,9 +336,10 @@ class Feed:
         self.process(payload, publish=True, source="mqtt")
 
     # ---- pipeline ----
-    def set_collection(self, aktif, label):
+    def set_collection(self, aktif, label, session_id=None):
         self.collection_mode = bool(aktif)
         self.collection_label = str(label or "HEALTHY").upper()
+        self.collection_session_id = str(session_id).strip() if session_id else ""
 
     def process(self, payload, publish=True, source="mqtt"):
         received = time.time()
@@ -381,7 +355,9 @@ class Feed:
         vector = schema.feature_vector(payload)
         try:
             with self.lock:
-                raw = self.model.predict_proba(vector)[0]
+                raw = self.model.predict_proba(
+                    pd.DataFrame(vector, columns=schema.FEATURES)
+                )[0]
         except Exception:
             with self.lock:
                 self.counts["bad"] += 1
@@ -468,7 +444,7 @@ class Feed:
             "received_at": round(received, 3),
             "timestamp": payload.get("timestamp"),
             "device_ts": payload.get("timestamp"),
-            "session_id": payload.get("session_id", ""),
+            "session_id": getattr(self, "collection_session_id", "") or payload.get("session_id", ""),
             "pwm": payload.get("pwm", -1),
             "temp": payload.get("temp"),
             "hum": payload.get("hum"),
@@ -550,7 +526,7 @@ class Feed:
         row = {
             "timestamp": payload.get("timestamp"),
             "received_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "session_id": payload.get("session_id", ""),
+            "session_id": getattr(self, "collection_session_id", "") or payload.get("session_id", ""),
             "pwm": payload.get("pwm", -1),
             "temp": payload.get("temp"),
             "hum": payload.get("hum"),
@@ -676,8 +652,19 @@ st.caption(
 )
 
 def live_panel():
-    sim_mode = SIM_MODE
-    collection_mode = False
+    sim_mode = bool(st.session_state.get("sim_mode", SIM_MODE))
+    collect_until = st.session_state.get("_collect_until")
+    if collect_until is not None and time.time() >= float(collect_until):
+        st.session_state["collect_mode"] = False
+        st.session_state["_collect_until"] = None
+        feed.set_collection(
+            False,
+            st.session_state.get("collect_label"),
+            st.session_state.get("collect_session_id"),
+        )
+        written = max(0, len(feed.rows) - int(st.session_state.get("_collect_start_rows", 0)))
+        st.session_state["_collect_last_msg"] = "Sesi 60 detik selesai (%d baris tertulis)." % written
+    collection_mode = bool(st.session_state.get("collect_mode"))
     if (
         sim_mode
         and not collection_mode
@@ -1041,4 +1028,43 @@ def _render_ai_assistant():
 
 
 with st.sidebar:
+    st.toggle(
+        "Mode simulasi (FR-6)",
+        value=SIM_MODE,
+        key="sim_mode",
+        help="Suntikkan data sintetis jika tidak ada telemetry MQTT selama > 5 detik.",
+    )
+    st.divider()
+    st.subheader("Koleksi Data")
+    st.toggle(
+        "Mode koleksi",
+        key="collect_mode",
+        help="Tulis telemetry ke data/koleksi_YYYYMMDD.csv. Tidak ada command dan tidak ada prediksi.",
+    )
+    st.selectbox(
+        "Label koleksi",
+        options=list(schema.CLASSES),
+        key="collect_label",
+        disabled=not bool(st.session_state.get("collect_mode")),
+    )
+    st.text_input(
+        "session_id",
+        value="H01",
+        key="collect_session_id",
+        help="Format: H01-H06, W01-W06, M01-M06",
+    )
+    if st.button("Mulai sesi 60 detik", key="start_collect_60s", use_container_width=True):
+        st.session_state["collect_mode"] = True
+        st.session_state["_collect_until"] = time.time() + 60.0
+        st.session_state["_collect_start_rows"] = len(feed.rows)
+        st.session_state["_collect_last_msg"] = None
+        st.rerun()
+    if st.session_state.get("_collect_last_msg"):
+        st.success(st.session_state["_collect_last_msg"])
+    feed.set_collection(
+        st.session_state.get("collect_mode"),
+        st.session_state.get("collect_label"),
+        st.session_state.get("collect_session_id"),
+    )
+    st.divider()
     _render_ai_assistant()

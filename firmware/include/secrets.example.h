@@ -4,3 +4,4 @@
 
 #define WIFI_SSID "nama-wifi-anda"
 #define WIFI_PASS "kata-sandi-wifi"
+#define TOPIC_PREFIX "sp-contoh-acak"

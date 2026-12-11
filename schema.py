@@ -20,10 +20,25 @@ FEATURES = [
 CLASSES = ["HEALTHY", "WATCH", "MAINTENANCE"]
 PWM_LEVELS = [200]
 
-TOPIC_TELEMETRY = "sic8/samsul/predictive/telemetry"
-TOPIC_COMMAND = "sic8/samsul/predictive/command"
-TOPIC_STATUS = "sic8/samsul/predictive/status"
-TOPIC_SERVICE = "sic8/samsul/predictive/service"
+def _resolve_topic_prefix():
+    prefix = os.environ.get("SP_TOPIC_PREFIX", "").strip().strip("/")
+    if prefix:
+        return prefix
+    try:
+        import streamlit as st
+        val = st.secrets.get("MQTT_TOPIC_PREFIX", "")
+        if val:
+            return str(val).strip().strip("/")
+    except Exception:
+        pass
+    return "sp-contoh-acak"
+
+
+TOPIC_PREFIX = _resolve_topic_prefix()
+TOPIC_TELEMETRY = f"{TOPIC_PREFIX}/telemetry"
+TOPIC_COMMAND = f"{TOPIC_PREFIX}/command"
+TOPIC_STATUS = f"{TOPIC_PREFIX}/status"
+TOPIC_SERVICE = f"{TOPIC_PREFIX}/service"
 
 VALID_STATUS = ("HEALTHY", "WATCH", "MAINTENANCE", "NO_DATA")
 MANUAL_COMMANDS = ("ACK", "RESTART")
@@ -197,10 +212,7 @@ def load_or_stub(path):
                 % (list(names), list(FEATURES))
             )
         if "data_source" not in artifact:
-            rows = artifact.get("dataset_rows")
-            artifact["data_source"] = (
-                "REAL_SENSOR (%s baris)" % rows if rows is not None else "UNKNOWN"
-            )
+            artifact["data_source"] = "UNKNOWN"
         if "model_version" not in artifact:
             artifact["model_version"] = artifact.get("winner_model_name", "UNKNOWN")
         if "classes" not in artifact:

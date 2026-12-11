@@ -95,7 +95,7 @@
 
 // ---------- Motor ----------
 #define MOTOR_PWM_DEFAULT 200
-#define PWM_FREQ 5000
+#define PWM_FREQ 1000
 #define PWM_RES_BITS 8
 #define LEDC_CHANNEL 0
 
@@ -114,9 +114,12 @@
 #define DEVICE_ID "sp-esp32-samsul"
 #define SESSION_ID "s01"
 
-#define TOPIC_TELEMETRY "sic8/samsul/predictive/telemetry"
-#define TOPIC_COMMAND "sic8/samsul/predictive/command"
-#define TOPIC_SERVICE "sic8/samsul/predictive/service"
+#ifndef TOPIC_PREFIX
+#define TOPIC_PREFIX "sp-contoh-acak"
+#endif
+#define TOPIC_TELEMETRY TOPIC_PREFIX "/telemetry"
+#define TOPIC_COMMAND TOPIC_PREFIX "/command"
+#define TOPIC_SERVICE TOPIC_PREFIX "/service"
 
 #ifndef SP_MQTT_HOST
 #define SP_MQTT_HOST "broker.hivemq.com"
