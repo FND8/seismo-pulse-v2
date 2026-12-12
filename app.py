@@ -1,4 +1,4 @@
-"""SeismoPulse v3 - dashboard + inference (Streamlit, satu proses).
+﻿"""SeismoPulse - dashboard + inference (Streamlit, satu proses).
 
 Menyatukan service inference (FR-5) dan dashboard (FR-6/FR-7/FR-8).
 Dibaca dari environment:
@@ -110,7 +110,7 @@ def _konteks_llm(last, rows, model_version):
 def _buat_prompt(ctx):
     p = ctx["proba"]
     return (
-        "Anda adalah asisten pemantau mesin industri SeismoPulse v3. "
+        "Anda adalah asisten pemantau mesin industri SeismoPulse. "
         "Jelaskan hasil prediksi saat ini kepada pengguna dalam bahasa Indonesia "
         "yang mudah dimengerti (hindari istilah terlalu teknis).\n\n"
         "Data terkini:\n"
@@ -197,7 +197,7 @@ BROKER = os.environ.get("SP_BROKER", "broker.hivemq.com")
 PORT = int(os.environ.get("SP_PORT", "1883"))
 MODEL_PATH = os.environ.get("SP_MODEL", "ml/model.joblib")
 ALLOW_STUB = os.environ.get("SP_ALLOW_STUB", "1") == "1"
-SIM_MODE = True
+SIM_MODE = False
 LOG_DIR = "logs"
 FEEDBACK_LOG = os.path.join(LOG_DIR, "feedback.csv")
 SIM_LOG = os.path.join(LOG_DIR, "simulasi.csv")
@@ -214,7 +214,7 @@ COLOR = {
     "COLLECT": "#5267ff",
 }
 
-st.set_page_config(page_title="SeismoPulse v3", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="SeismoPulse", layout="wide", initial_sidebar_state="expanded")
 st.markdown(
     "<style>section[data-testid='stSidebar'] { width: 360px !important; }</style>",
     unsafe_allow_html=True,
@@ -640,7 +640,7 @@ elif is_stub:
         "ini aturan sederhana, bukan model hasil training."
     )
 
-st.title("SeismoPulse v3 - Deteksi Dini Kerusakan Mesin")
+st.title("SeismoPulse - Deteksi Dini Kerusakan Mesin")
 st.caption(
     "broker {}:{} | model {} | data {} | {} fitur".format(
         BROKER,
@@ -740,32 +740,78 @@ def live_panel():
         and bool((frame["status"] != "COLLECT").any())
     )
 
+    ack_active = (last.get("status") == "MAINTENANCE") and not (collection_mode or sim_mode)
+    if ack_active:
+        st.markdown(
+            '<span id="restart-yellow-style"></span>'
+            "<style>"
+            "div:has(#restart-yellow-style) + div[data-testid='stHorizontalBlock'] > div:nth-child(2) button {"
+            "background-color: #f59e0b !important;"
+            "color: #111827 !important;"
+            "border-color: #d97706 !important;"
+            "}"
+            "div:has(#restart-yellow-style) + div[data-testid='stHorizontalBlock'] > div:nth-child(2) button:hover {"
+            "background-color: #d97706 !important;"
+            "}"
+            "</style>",
+            unsafe_allow_html=True,
+        )
+    button_ack, button_restart = st.columns(2)
+    with button_ack:
+        if st.button(
+            "ACK - bisukan buzzer",
+            type="primary" if ack_active else "secondary",
+            use_container_width=True,
+            disabled=not ack_active,
+        ):
+            st.toast("ACK terkirim" if feed.send("ACK") else "Gagal: MQTT tidak terhubung")
+    with button_restart:
+        if st.button(
+            "Restart motor",
+            use_container_width=True,
+            disabled=collection_mode or sim_mode,
+        ):
+            st.toast(
+                "RESTART terkirim" if feed.send("RESTART")
+                else "Gagal: MQTT tidak terhubung"
+            )
+
+    window_options = {"30 titik": 30, "60 titik": 60, "120 titik": 120, "Semua": None}
+    selected_window = st.segmented_control(
+        "Rentang tampilan grafik",
+        options=list(window_options.keys()),
+        default="60 titik",
+        key="chart_window",
+    )
+    window_size = window_options.get(selected_window or "60 titik")
+    chart_frame = frame.tail(window_size) if window_size else frame
+
     left, right = st.columns(2)
     with left:
         figure = go.Figure()
         axis_color = {"rms_x": "#5267ff", "rms_y": "#16a34a", "rms_z": "#f97316"}
         for axis in ("rms_x", "rms_y", "rms_z"):
-            if axis not in frame.columns:
+            if axis not in chart_frame.columns:
                 continue
             figure.add_trace(
                 go.Scatter(
-                    x=frame["ts"],
-                    y=frame[axis],
+                    x=chart_frame["ts"],
+                    y=chart_frame[axis],
                     mode="lines",
                     name=axis,
                     line=dict(color=axis_color[axis], width=2),
                 )
             )
-        if "rms_x" in frame.columns:
-            status_colors = frame["status"].map(COLOR).fillna("#6b7280")
+        if "rms_x" in chart_frame.columns:
+            status_colors = chart_frame["status"].map(COLOR).fillna("#6b7280")
             figure.add_trace(
                 go.Scatter(
-                    x=frame["ts"],
-                    y=frame["rms_x"],
+                    x=chart_frame["ts"],
+                    y=chart_frame["rms_x"],
                     mode="markers",
                     name="status",
                     marker=dict(color=status_colors, size=7, line=dict(width=0)),
-                    hovertext=frame["status"],
+                    hovertext=chart_frame["status"],
                     hoverinfo="text+y",
                 )
             )
@@ -787,8 +833,8 @@ def live_panel():
             ):
                 figure2.add_trace(
                     go.Scatter(
-                        x=frame["ts"],
-                        y=frame[name],
+                        x=chart_frame["ts"],
+                        y=chart_frame[name],
                         mode="lines",
                         name=name,
                         line=dict(color=color, width=2),
@@ -803,11 +849,11 @@ def live_panel():
             )
         else:
             for name, color in (("temp", "#d97706"), ("hum", "#0284c7")):
-                if name in frame.columns:
+                if name in chart_frame.columns:
                     figure2.add_trace(
                         go.Scatter(
-                            x=frame["ts"],
-                            y=frame[name],
+                            x=chart_frame["ts"],
+                            y=chart_frame[name],
                             mode="lines",
                             name=name,
                             line=dict(color=color, width=2),
@@ -821,7 +867,17 @@ def live_panel():
             )
         st.plotly_chart(figure2, use_container_width=True)
 
-    st.subheader("Prediksi terakhir" if has_prediction else "Data sensor terakhir")
+    hdr_left, hdr_right = st.columns([3, 1], vertical_alignment="center")
+    with hdr_left:
+        st.subheader("Prediksi terakhir" if has_prediction else "Data sensor terakhir")
+    with hdr_right:
+        st.download_button(
+            "Unduh log sesi (CSV)",
+            frame.to_csv(index=False).encode("utf-8"),
+            file_name="seismopulse_session.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
     if has_prediction:
         columns_table = (
             ["ts", "status", "confidence", "p_healthy", "p_watch", "p_maint"]
@@ -844,35 +900,8 @@ def live_panel():
         column_config={"status": st.column_config.TextColumn("status", width="medium")},
     )
 
-    button_ack, button_restart, button_csv = st.columns([1, 1, 2])
-    with button_ack:
-        if st.button(
-            "ACK - bisukan buzzer",
-            use_container_width=True,
-            disabled=collection_mode or sim_mode,
-        ):
-            st.toast("ACK terkirim" if feed.send("ACK") else "Gagal: MQTT tidak terhubung")
-    with button_restart:
-        if st.button(
-            "Restart motor",
-            use_container_width=True,
-            disabled=collection_mode or sim_mode,
-        ):
-            st.toast(
-                "RESTART terkirim" if feed.send("RESTART")
-                else "Gagal: MQTT tidak terhubung"
-            )
-    with button_csv:
-        st.download_button(
-            "Unduh log sesi (CSV)",
-            frame.to_csv(index=False).encode("utf-8"),
-            file_name="seismopulse_session.csv",
-            mime="text/csv",
-            use_container_width=True,
-        )
-
     st.caption(
-        "pesan {} | ditolak {} | alert {} | koleksi {} | MQTT {} | sumber {}".format(
+        "{} pesan | {} ditolak | {} alert | {} koleksi | MQTT {} | sumber {} ".format(
             counts["msgs"],
             counts["bad"],
             counts["alerts"],
@@ -1028,43 +1057,47 @@ def _render_ai_assistant():
 
 
 with st.sidebar:
-    st.toggle(
-        "Mode simulasi (FR-6)",
-        value=SIM_MODE,
-        key="sim_mode",
-        help="Suntikkan data sintetis jika tidak ada telemetry MQTT selama > 5 detik.",
-    )
-    st.divider()
-    st.subheader("Koleksi Data")
-    st.toggle(
-        "Mode koleksi",
-        key="collect_mode",
-        help="Tulis telemetry ke data/koleksi_YYYYMMDD.csv. Tidak ada command dan tidak ada prediksi.",
-    )
-    st.selectbox(
-        "Label koleksi",
-        options=list(schema.CLASSES),
-        key="collect_label",
-        disabled=not bool(st.session_state.get("collect_mode")),
-    )
-    st.text_input(
-        "session_id",
-        value="H01",
-        key="collect_session_id",
-        help="Format: H01-H06, W01-W06, M01-M06",
-    )
-    if st.button("Mulai sesi 60 detik", key="start_collect_60s", use_container_width=True):
-        st.session_state["collect_mode"] = True
-        st.session_state["_collect_until"] = time.time() + 60.0
-        st.session_state["_collect_start_rows"] = len(feed.rows)
-        st.session_state["_collect_last_msg"] = None
-        st.rerun()
-    if st.session_state.get("_collect_last_msg"):
-        st.success(st.session_state["_collect_last_msg"])
+    with st.expander(
+        "Pengaturan & Koleksi Data",
+        expanded=bool(st.session_state.get("collect_mode")),
+    ):
+        st.toggle(
+            "Mode simulasi (FR-6)",
+            value=SIM_MODE,
+            key="sim_mode",
+            help="Suntikkan data sintetis jika tidak ada telemetry MQTT selama > 5 detik.",
+        )
+        st.toggle(
+            "Mode koleksi",
+            key="collect_mode",
+            help="Tulis telemetry ke data/koleksi_YYYYMMDD.csv. Tidak ada command dan tidak ada prediksi.",
+        )
+        col_label, col_sid = st.columns(2)
+        with col_label:
+            st.selectbox(
+                "Label",
+                options=list(schema.CLASSES),
+                key="collect_label",
+                disabled=not bool(st.session_state.get("collect_mode")),
+            )
+        with col_sid:
+            st.text_input(
+                "session_id",
+                value="H01",
+                key="collect_session_id",
+                help="Format: H01-H06, W01-W06, M01-M06",
+            )
+        if st.button("Mulai sesi 60 detik", key="start_collect_60s", use_container_width=True):
+            st.session_state["collect_mode"] = True
+            st.session_state["_collect_until"] = time.time() + 60.0
+            st.session_state["_collect_start_rows"] = len(feed.rows)
+            st.session_state["_collect_last_msg"] = None
+            st.rerun()
+        if st.session_state.get("_collect_last_msg"):
+            st.success(st.session_state["_collect_last_msg"])
     feed.set_collection(
         st.session_state.get("collect_mode"),
         st.session_state.get("collect_label"),
         st.session_state.get("collect_session_id"),
     )
-    st.divider()
     _render_ai_assistant()

@@ -1,4 +1,4 @@
-"""SeismoPulse v3 - kontrak pesan MQTT.
+"""SeismoPulse - kontrak pesan MQTT.
 
 Satu sumber kebenaran untuk nama field, urutan fitur, topik, dan aturan status.
 Diimpor oleh notebook dan oleh app.py (proses Streamlit terpisah), sehingga

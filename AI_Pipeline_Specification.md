@@ -1,4 +1,4 @@
-# Spesifikasi Teknis & Laporan Kesiapan AI Pipeline — SeismoPulse v3 (Revisi R1–R10)
+﻿# Spesifikasi Teknis & Laporan Kesiapan AI Pipeline — SeismoPulse (Revisi R1–R10)
 
 **Untuk:** Muhammad Alif Fahmi Jati (Project Manager)  
 **Dari:** William Salomo Girsang (AI Engineer)  

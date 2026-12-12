@@ -1,4 +1,4 @@
-# Menjalankan Dashboard SeismoPulse v3 Secara Lokal
+﻿# Menjalankan Dashboard SeismoPulse Secara Lokal
 
 *Petunjuk untuk menjalankan dashboard Streamlit di VS Code atau komputer lokal (tanpa Colab).*
 
@@ -265,5 +265,5 @@ Jalanya kendala yang tidak tercover di atas:
 
 ---
 
-*File ini dibuat berdasarkan SeismoPulse v3 Stage 3 (SIC 8), PRD revisi v0.2, 10 Des 2026.*
+*File ini dibuat berdasarkan SeismoPulse Stage 3 (SIC 8), PRD revisi v0.2, 10 Des 2026.*
 *Semua kode berasal dari notebook `SeismoPulse_v3_Stage3_Colab.ipynb` dan firmware `firmware/src/`.*

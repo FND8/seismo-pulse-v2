@@ -1,4 +1,4 @@
-# PRD SeismoPulse Stage 3
+﻿# PRD SeismoPulse Stage 3
 
 Dec 10, 2026 · @yow
 
@@ -6,7 +6,7 @@ Stage 3 mengganti pengambilan keputusan berbasis aturan (FSM) di SeismoPulse den
 
 | Atribut | Isi |
 | --- | --- |
-| Produk | SeismoPulse v3: deteksi dini kerusakan mesin rotasi berbasis ML |
+| Produk | SeismoPulse: deteksi dini kerusakan mesin rotasi berbasis ML |
 | Tim | Samsul Galaksi Es 26 Ultra Pro Max (4 orang) |
 | Target rilis | Pengumpulan study case SIC 8 Stage 3, Dec 11, 2026 |
 | Status | Draft v0.2 |
@@ -81,7 +81,7 @@ Label diberikan berdasarkan kondisi fisik yang sengaja dibuat (tanpa beban, beba
 
 ## Arsitektur dan alur data
 
-&#91;embedded content: arsitektur SeismoPulse v3 · alur real-time dan alur training\]
+&#91;embedded content: arsitektur SeismoPulse · alur real-time dan alur training\]
 
 ESP32 mengirim fitur ke broker; service inference memprediksi kondisi dan mengirim status balik, yang menyalakan aktuator di ESP32 dan tampil di dashboard. Logger merekam telemetri untuk melatih model; AI Assistant hanya membaca konteks dari dashboard dan tidak memengaruhi aktuator.
 

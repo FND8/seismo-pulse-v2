@@ -1,4 +1,4 @@
-# Dashboard Specification - SeismoPulse v3
+﻿# Dashboard Specification - SeismoPulse
 
 **Diperbarui:** 10 Desember 2026
 **Cakupan:** `app.py` (Streamlit, satu proses: service inference FR-5 + dashboard FR-6/7/8 + lapisan penjelasan LLM), `schema.py`, notebook Colab, dan kontrak MQTT dengan firmware ESP32.
@@ -26,7 +26,7 @@ LLM bersifat **read-only**: hanya menjelaskan hasil prediksi, tidak pernah mengi
 
 Urutan render dari atas ke bawah:
 
-1. **Judul** `SeismoPulse v3 - Deteksi Dini Kerusakan Mesin`
+1. **Judul** `SeismoPulse - Deteksi Dini Kerusakan Mesin`
 2. **Caption** berisi `broker:port | model <versi> | data <sumber> | 12 fitur`
 3. **Banner model**:
    - Artefak tidak cocok kontrak 12 fitur → error, status/confidence disembunyikan.
